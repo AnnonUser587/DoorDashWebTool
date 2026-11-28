@@ -5602,7 +5602,7 @@ const DISCORD_ICON='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="tr
 const discordBtn=id=>discordLink()?`<a class="dcbtn" id="${id}" href="${esc(discordLink())}" target="_blank" rel="noopener noreferrer">${DISCORD_ICON}<span><b>Join the DasherDex Discord</b><small>Patch notes, best pulls and other drivers</small></span><span class="abgo">›</span></a>`:"";
 const WHATS_NEW=[
   ["2.4 Alpha","November 2026",[
-    "Dex storage: everyone starts with 50 card slots. Buy 50 more with scrap (1,000 for the first upgrade, and each one costs more) all the way up to 10,000 slots for the last 1,000,000,000.",
+    "Dex storage: everyone starts with 50 card slots. Each upgrade adds 250 more and costs a lot more scrap than the last: 1,000 for the first, about 42% more every time, up to 10,000 slots for 1,000,000,000.",
     "Legacy drivers who already had more than 50 cards keep their old room for a week. After that, no cards are deleted, but you can't add new ones while you're over until you recycle or buy slots.",
     "Find Dex storage in your Bag, or tap Slots on the Dex banner when you're close to full.",
   ]],
@@ -9975,13 +9975,14 @@ window.paAlphaNotice=function(){
 };
 
 /* ===================== 2.4 Alpha: Dex storage you upgrade with scrap ===================== */
-const PA_SLOT_BASE=50,PA_SLOT_STEP=50,PA_SLOT_MAX=10000,PA_SLOT_UPS=(PA_SLOT_MAX-PA_SLOT_BASE)/PA_SLOT_STEP; /* 199 upgrades */
+const PA_SLOT_BASE=50,PA_SLOT_STEP=250,PA_SLOT_MAX=10000,PA_SLOT_UPS=Math.ceil((PA_SLOT_MAX-PA_SLOT_BASE)/PA_SLOT_STEP); /* 40 upgrades */
 const PA_PATCH_AT=+new Date(2026,10,28),PA_GRACE=7*864e5;
-/* upgrade n (1..199) costs 1,000 scrap at first and climbs smoothly to 1,000,000,000 for the last one */
+/* upgrade n (1..40) costs 1,000 scrap for the first, about 42% more each time, and 1,000,000,000 for the last */
 function paSlotCost(n){if(n<1||n>PA_SLOT_UPS)return Infinity;if(n===PA_SLOT_UPS)return 1e9;
   const x=1000*Math.pow(1e6,(n-1)/(PA_SLOT_UPS-1)),p=Math.pow(10,Math.max(0,Math.floor(Math.log10(x))-2));return Math.round(x/p)*p}
 const paSlotUps=()=>Math.min(PA_SLOT_UPS,invOf("dslot"));
-const paSlotCap=()=>PA_SLOT_BASE+paSlotUps()*PA_SLOT_STEP;
+const paSlotAt=u=>Math.min(PA_SLOT_MAX,PA_SLOT_BASE+u*PA_SLOT_STEP);
+const paSlotCap=()=>paSlotAt(paSlotUps());
 /* legacy drivers: anyone who already had more than 50 cards before this update keeps the old room for a week */
 function paLegacy(){
   const p=prog();if(!p.cap2||typeof p.cap2!=="object"){p.cap2={at:Math.max(realNow(),PA_PATCH_AT)};try{save()}catch(e){}}
@@ -9999,21 +10000,21 @@ function paBuySlot(){
   const n=paSlotUps()+1,cost=paSlotCost(n);if(n>PA_SLOT_UPS){toast("Your Dex is already at the max: 10,000 cards");return false}
   if(invOf("scrap")<cost){toast(`You need ${(cost-invOf("scrap")).toLocaleString()} more scrap`);return false}
   gEv()["sl:"+rid()]={scrap:-cost,dslot:1};save();barCache=null;
-  try{if(typeof paUseFX==="function")paUseFX("📦",`+${PA_SLOT_STEP} card slots`,"var(--t-epic)")}catch(e){}
+  try{if(typeof paUseFX==="function")paUseFX("📦",`+${paSlotCap()-paSlotAt(paSlotUps()-1)} card slots`,"var(--t-epic)")}catch(e){}
   return true;
 }
 const paFmt=n=>n>=1e9?(n/1e9).toLocaleString(undefined,{maximumFractionDigits:2})+"B":n>=1e6?(n/1e6).toLocaleString(undefined,{maximumFractionDigits:2})+"M":n.toLocaleString();
 function paStorageSheet(){
   const ups=paSlotUps(),cap=paCap(),slots=paSlotCap(),n=store.cards.length,scrap=invOf("scrap"),next=ups+1,cost=paSlotCost(next),L=paLegacy(),maxed=next>PA_SLOT_UPS;
-  const peek=[1,2,3].map(i=>ups+i).filter(i=>i<=PA_SLOT_UPS).map(i=>`<li><span>${(PA_SLOT_BASE+i*PA_SLOT_STEP).toLocaleString()} slots</span><b>${paFmt(paSlotCost(i))} scrap</b></li>`).join("");
+  const peek=[1,2,3].map(i=>ups+i).filter(i=>i<=PA_SLOT_UPS).map(i=>`<li><span>${paSlotAt(i).toLocaleString()} slots</span><b>${paFmt(paSlotCost(i))} scrap</b></li>`).join("");
   qrSheet(`<div class="qrcard pastore"><h2>📦 Dex storage</h2>
     <div class="ps-big"><b>${n.toLocaleString()}</b><span>of ${cap.toLocaleString()} cards</span></div>
     <span class="ps-bar"><i style="width:${Math.min(100,n/Math.max(1,cap)*100)}%"></i></span>
     ${L.on?`<p class="msg ps-leg">⭐ Legacy driver: you have your old room for ${L.days} more day${L.days===1?"":"s"}. After that your Dex holds ${slots.toLocaleString()} cards unless you buy more slots. You keep every card either way; you just can't add new ones while you're over.</p>`:""}
-    <p class="msg">Everyone starts with ${PA_SLOT_BASE} slots. Each upgrade adds ${PA_SLOT_STEP} more and costs more scrap than the last, up to ${PA_SLOT_MAX.toLocaleString()} slots.</p>
+    <p class="msg">Everyone starts with ${PA_SLOT_BASE} slots. Each upgrade adds ${PA_SLOT_STEP} more and costs a lot more scrap than the last (about 42% more each time), up to ${PA_SLOT_MAX.toLocaleString()} slots.</p>
     ${maxed?`<p class="msg"><b>You're at the max: ${PA_SLOT_MAX.toLocaleString()} slots.</b></p>`:`<ul class="ps-next">${peek}</ul>
     <p class="msg">You have <b>${scrap.toLocaleString()}</b> scrap. Upgrades: ${ups} of ${PA_SLOT_UPS}.</p>
-    <button class="btn" id="psBuy" ${scrap<cost?"disabled":""}>${scrap<cost?`Need ${paFmt(cost)} scrap`:`Buy +${PA_SLOT_STEP} slots for ${paFmt(cost)} scrap`}</button>`}
+    <button class="btn" id="psBuy" ${scrap<cost?"disabled":""}>${scrap<cost?`Need ${paFmt(cost)} scrap`:`Buy +${paSlotAt(next)-slots} slots for ${paFmt(cost)} scrap`}</button>`}
     <button class="btn ghost" id="psRc">Recycle cards for scrap</button></div>`);
   let armed=false;
   if($("psBuy"))$("psBuy").onclick=e=>{if(!armed){armed=true;e.target.textContent=`Tap again to spend ${paFmt(cost)} scrap`;return}
